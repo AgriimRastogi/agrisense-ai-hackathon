@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AgriSense AI Dashboard</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #111827; color: #d1d5db; }
+        .widget { background-color: #1f2937; border-radius: 0.75rem; border: 1px solid #374151; transition: all 0.3s ease; }
+        .widget:hover { transform: translateY(-5px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2), 0 4px 6px -2px rgba(0, 0, 0, 0.1); }
+        .widget-title { color: #9ca3af; font-weight: 500; }
+        .btn-predict { background: linear-gradient(to right, #10b981, #34d399); color: white; transition: all 0.3s ease; }
+        .btn-predict:hover { transform: scale(1.05); box-shadow: 0 0 20px rgba(16, 185, 129, 0.5); }
+        .btn-secondary { background-color: #374151; color: #d1d5db; transition: background-color 0.3s ease; }
+        .btn-secondary:hover { background-color: #4b5563; }
+        #actionLogContainer::-webkit-scrollbar { width: 8px; }
+        #actionLogContainer::-webkit-scrollbar-track { background: #1f2937; }
+        #actionLogContainer::-webkit-scrollbar-thumb { background-color: #4b5563; border-radius: 20px; border: 3px solid #1f2937; }
+        .loader { width: 48px; height: 48px; border: 5px solid #d1d5db; border-bottom-color: #10b981; border-radius: 50%; display: inline-block; box-sizing: border-box; animation: rotation 1s linear infinite; }
+        @keyframes rotation { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .farm-plot { fill: rgba(16, 185, 129, 0.2); stroke: #34d399; stroke-width: 2; transition: fill 0.3s ease, stroke 0.3s ease; cursor: pointer; }
+        .farm-plot:hover { fill: rgba(16, 185, 129, 0.5); }
+        .needs-attention { stroke: #f87171; animation: pulse-border 1.5s infinite; }
+        @keyframes pulse-border { 0% { stroke-width: 2; } 50% { stroke-width: 4; } 100% { stroke-width: 2; } }
+        #map-modal { transition: opacity 0.3s ease; }
+        .error-message { color: #f87171; background-color: rgba(239, 68, 68, 0.1); border-left: 4px solid #f87171; padding: 12px; font-size: 0.875rem; border-radius: 0.5rem; }
+    </style>
+</head>
+<body class="p-4 sm:p-6 lg:p-8">
+
+    <header class="flex items-center justify-between mb-8">
+        <div class="flex items-center gap-3">
+            <i class="ph-bold ph-plant text-4xl text-green-400"></i>
+            <h1 class="text-2xl md:text-3xl font-bold text-white">AgriSense AI</h1>
+        </div>
+        <div class="flex items-center gap-6 text-sm">
+            <span class="flex items-center gap-2 text-green-400">
+                <i class="ph-bold ph-wifi-high"></i>
+                <span class="hidden sm:inline">All Systems Optimal</span>
+            </span>
+            <div class="relative">
+                <i class="ph-bold ph-bell text-2xl text-gray-300 hover:text-white cursor-pointer"></i>
+                <span class="absolute top-0 right-0 block h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-gray-800"></span>
+            </div>
+        </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 flex flex-col gap-6">
+            <div class="widget p-6 relative">
+                 <h2 class="widget-title mb-4">Interactive Farm Map</h2>
+                 <div class="bg-gray-900 rounded-lg p-2 aspect-video overflow-hidden">
+                     <svg id="farm-map" viewBox="0 0 800 450" class="w-full h-full">
+                         <path id="zone-a" class="farm-plot" d="M50 50 H260 V200 H50 Z"></path>
+                         <path id="zone-b" class="farm-plot" d="M280 50 H520 V200 H280 Z"></path>
+                         <path id="zone-c" class="farm-plot" d="M540 50 H750 V200 H540 Z"></path>
+                         <path id="zone-d" class="farm-plot" d="M50 220 H260 V400 H50 Z"></path>
+                         <path id="zone-e" class="farm-plot" d="M280 220 H520 V400 H280 Z"></path>
+                         <path id="zone-f" class="farm-plot" d="M540 220 H750 V400 H540 Z"></path>
+                         <text x="145" y="135" font-size="20" fill="#d1d5db" class="pointer-events-none">A</text>
+                         <text x="390" y="135" font-size="20" fill="#d1d5db" class="pointer-events-none">B</text>
+                         <text x="635" y="135" font-size="20" fill="#d1d5db" class="pointer-events-none">C</text>
+                         <text x="145" y="320" font-size="20" fill="#d1d5db" class="pointer-events-none">D</text>
+                         <text x="390" y="320" font-size="20" fill="#d1d5db" class="pointer-events-none">E</text>
+                         <text x="635" y="320" font-size="20" fill="#d1d5db" class="pointer-events-none">F</text>
+                     </svg>
+                 </div>
+            </div>
+            <div class="widget p-6">
+                <h2 class="widget-title mb-4">Live Weather Log (Last 7 Days)</h2>
+                <canvas id="weatherChart"></canvas>
+            </div>
+        </div>
+        <div class="lg:col-span-1 flex flex-col gap-6">
+            <div class="widget p-6">
+                <h2 class="widget-title mb-4">Predictive Analytics</h2>
+                <form id="prediction-form" class="space-y-4">
+                    <div>
+                        <label for="temp_max" class="block text-sm font-medium">Max Temp (°C)</label>
+                        <input type="number" step="0.1" id="temp_max" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-green-500 focus:border-green-500" value="12.8" required>
+                    </div>
+                    <div>
+                        <label for="temp_min" class="block text-sm font-medium">Min Temp (°C)</label>
+                        <input type="number" step="0.1" id="temp_min" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-green-500 focus:border-green-500" value="5.0" required>
+                    </div>
+                    <div>
+                        <label for="precipitation" class="block text-sm font-medium">Precipitation (mm)</label>
+                        <input type="number" step="0.1" id="precipitation" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-green-500 focus:border-green-500" value="0.0" required>
+                    </div>
+                    <div>
+                        <label for="wind" class="block text-sm font-medium">Wind (km/h)</label>
+                        <input type="number" step="0.1" id="wind" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-md shadow-sm focus:ring-green-500 focus:border-green-500" value="4.7" required>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button type="button" id="random-btn" class="w-full btn-secondary font-bold py-3 px-4 rounded-md flex items-center justify-center gap-2">
+                            <i class="ph-bold ph-shuffle"></i>
+                            <span>Random</span>
+                        </button>
+                        <button type="submit" class="w-full btn-predict font-bold py-3 px-4 rounded-md flex items-center justify-center gap-2">
+                            <i class="ph-bold ph-brain"></i>
+                            <span>Predict</span>
+                        </button>
+                    </div>
+                </form>
+                <div id="prediction-result-container" class="mt-6 text-center">
+                    <div id="validation-message" class="hidden mb-4"></div>
+                    <div id="loader-container" class="hidden flex items-center justify-center">
+                        <div class="loader"></div>
+                    </div>
+                    <div id="result-display" class="hidden">
+                        <p class="text-gray-400">Tomorrow's Forecast:</p>
+                        <p id="prediction-text" class="text-3xl font-bold"></p>
+                    </div>
+                </div>
+            </div>
+            <div class="widget p-6 flex flex-col flex-grow min-h-[400px]">
+                <h2 class="widget-title mb-4">System Action Log</h2>
+                <div id="actionLogContainer" class="flex-grow overflow-y-auto pr-2"></div>
+            </div>
+        </div>
+    </main>
+    <div id="map-modal" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 opacity-0 pointer-events-none z-50">
+        <div class="widget w-full max-w-md p-6 transform scale-95 transition-transform duration-300">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="modal-title" class="text-xl font-bold text-white"></h3>
+                <button id="close-modal-btn" class="text-gray-400 hover:text-white">
+                    <i class="ph-bold ph-x text-2xl"></i>
+                </button>
+            </div>
+            <div id="modal-content" class="space-y-3"></div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const mockData = {
+                actionLog: [{ time: "08:15 AM", action: "Pesticide Applied - Zone A", icon: "ph-bug", color: "text-orange-400" }, { time: "Yesterday", action: "Irrigation complete - Zone C & D", icon: "ph-drop", color: "text-blue-400" },],
+                mapZones: { "zone-a": { name: "Zone A", moisture: "45% (Critical)", nutrients: "Low", pest: "Aphids Detected" }, "zone-b": { name: "Zone B", moisture: "75% (Optimal)", nutrients: "Good", pest: "None" }, "zone-c": { name: "Zone C", moisture: "80% (Optimal)", nutrients: "Good", pest: "None" }, "zone-d": { name: "Zone D", moisture: "65% (Good)", nutrients: "High", pest: "None" }, "zone-e": { name: "Zone E", moisture: "90% (High)", nutrients: "Good", pest: "None" }, "zone-f": { name: "Zone F", moisture: "70% (Optimal)", nutrients: "Low", pest: "None" }, }
+            };
+            const modal = document.getElementById('map-modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalContent = document.getElementById('modal-content');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+            function applyAIHighlights() { document.querySelectorAll('.farm-plot').forEach(plot => { const zoneId = plot.id; const zoneData = mockData.mapZones[zoneId]; if (!zoneData) return; const needsAttention = zoneData.moisture.includes('Critical') || zoneData.pest !== 'None'; if (needsAttention) { plot.classList.add('needs-attention'); } else { plot.classList.remove('needs-attention'); } }); }
+            document.querySelectorAll('.farm-plot').forEach(plot => { plot.addEventListener('click', () => { const zoneId = plot.id; const zoneData = mockData.mapZones[zoneId]; if (!zoneData) return; modalTitle.textContent = zoneData.name + " Details"; modalContent.innerHTML = ` <p><strong>Soil Moisture:</strong> <span class="font-bold ${zoneData.moisture.includes('Critical') ? 'text-red-400' : 'text-green-400'}">${zoneData.moisture}</span></p> <p><strong>Nutrient Level:</strong> ${zoneData.nutrients}</p> <p><strong>Pest Status:</strong> <span class="${zoneData.pest !== 'None' ? 'text-orange-400 font-bold' : ''}">${zoneData.pest}</span></p> `; modal.classList.remove('opacity-0', 'pointer-events-none'); modal.querySelector('.widget').classList.remove('scale-95'); }); });
+            const closeModal = () => { modal.classList.add('opacity-0', 'pointer-events-none'); modal.querySelector('.widget').classList.add('scale-95'); };
+            closeModalBtn.addEventListener('click', closeModal);
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+            function renderWeatherChart() { const ctx = document.getElementById('weatherChart').getContext('2d'); new Chart(ctx, { type: 'line', data: { labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], datasets: [{ label: 'Temperature (°C)', data: [22, 24, 25, 23, 26, 22, 27], borderColor: '#fb923c', backgroundColor: 'rgba(251, 146, 60, 0.1)', fill: true, tension: 0.4, yAxisID: 'y' }, { label: 'Precipitation (mm)', data: [0, 5, 2, 0, 15, 8, 0], borderColor: '#60a5fa', backgroundColor: 'rgba(96, 165, 250, 0.1)', fill: true, tension: 0.4, yAxisID: 'y1' }] }, options: { responsive: true, interaction: { mode: 'index', intersect: false, }, scales: { x: { grid: { color: 'rgba(255, 255, 255, 0.1)' }, ticks: { color: '#9ca3af' } }, y: { type: 'linear', display: true, position: 'left', grid: { color: 'rgba(255, 255, 255, 0.1)' }, ticks: { color: '#9ca3af' } }, y1: { type: 'linear', display: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#9ca3af' } } }, plugins: { legend: { labels: { color: '#d1d5db' } } } } }); }
+            function renderActionLog() { const container = document.getElementById('actionLogContainer'); container.innerHTML = ''; mockData.actionLog.forEach(item => { container.insertAdjacentHTML('beforeend', `<div class="flex items-start gap-4 mb-4"><i class="ph-bold ${item.icon} ${item.color} text-2xl mt-1"></i><div><p class="font-medium text-white">${item.action}</p><p class="text-sm text-gray-400">${item.time}</p></div></div>`); }); }
+            function addToActionLog(action, icon, color) { mockData.actionLog.unshift({ time: "Just now", action, icon, color }); renderActionLog(); }
+
+            const form = document.getElementById('prediction-form');
+            const validationMessage = document.getElementById('validation-message');
+            
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const loader = document.getElementById('loader-container');
+                const resultDisplay = document.getElementById('result-display');
+                
+                validationMessage.classList.add('hidden');
+                loader.classList.add('hidden');
+                resultDisplay.classList.add('hidden');
+
+                const tempMaxInput = document.getElementById('temp_max');
+                const tempMinInput = document.getElementById('temp_min');
+                const tempMax = parseFloat(tempMaxInput.value);
+                const tempMin = parseFloat(tempMinInput.value);
+
+                if (tempMin > tempMax) {
+                    validationMessage.innerHTML = 'Error: Minimum temperature cannot be greater than maximum temperature.';
+                    validationMessage.classList.remove('hidden');
+                    return;
+                }
+                
+                if (tempMax > 38 || tempMin > 30) {
+                     addToActionLog('Warning: Input temperatures are outside the typical range for the model. Prediction may be unreliable.', 'ph-warning', 'text-yellow-400');
+                }
+
+                loader.classList.remove('hidden');
+
+                const formData = {
+                    precipitation: document.getElementById('precipitation').value,
+                    temp_max: tempMax,
+                    temp_min: tempMin,
+                    wind: document.getElementById('wind').value,
+                };
+
+                try {
+                    const response = await fetch('http://127.0.0.1:5000/predict', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(formData),
+                    });
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    const result = await response.json();
+                    
+                    const weatherTypes = {
+                        sun: { type: 'Sun', color: 'text-yellow-400', action: 'AI Decision: No irrigation needed. Maximizing sun exposure.', icon: 'ph-sun' },
+                        rain: { type: 'Rain', color: 'text-blue-400', action: 'AI Decision: Deferring irrigation to conserve water.', icon: 'ph-cloud-rain' },
+                        drizzle: { type: 'Drizzle', color: 'text-cyan-400', action: 'AI Decision: Light irrigation cycle skipped.', icon: 'ph-cloud-drizzle' },
+                        snow: { type: 'Snow', color: 'text-white', action: 'AI ALERT: Frost risk detected. Activating heating protocols.', icon: 'ph-cloud-snow' },
+                        fog: { type: 'Fog', color: 'text-gray-400', action: 'AI Decision: Increased pest monitoring due to high humidity.', icon: 'ph-cloud-fog' }
+                    };
+                    const prediction = result.prediction.toLowerCase();
+                    const displayInfo = weatherTypes[prediction] || { type: result.prediction, color: 'text-white', action: 'Weather condition predicted.', icon: 'ph-question' };
+                    const predictionText = document.getElementById('prediction-text');
+                    predictionText.textContent = displayInfo.type;
+                    predictionText.className = `text-3xl font-bold ${displayInfo.color}`;
+                    addToActionLog(displayInfo.action, displayInfo.icon, displayInfo.color);
+                } catch (error) {
+                    console.error("Fetch error:", error);
+                    const predictionText = document.getElementById('prediction-text');
+                    predictionText.textContent = 'Error';
+                    predictionText.className = 'text-3xl font-bold text-red-500';
+                    addToActionLog('Failed to connect to AI model.', 'ph-x-circle', 'text-red-500');
+                } finally {
+                    loader.classList.add('hidden');
+                    resultDisplay.classList.remove('hidden');
+                }
+            });
+            
+            // --- NEW: Random Button Logic ---
+            const randomBtn = document.getElementById('random-btn');
+            randomBtn.addEventListener('click', async () => {
+                try {
+                    const response = await fetch('http://127.0.0.1:5000/random-weather');
+                    if (!response.ok) throw new Error('Failed to fetch random data');
+                    const data = await response.json();
+
+                    document.getElementById('precipitation').value = data.precipitation;
+                    document.getElementById('temp_max').value = data.temp_max;
+                    document.getElementById('temp_min').value = data.temp_min;
+                    document.getElementById('wind').value = data.wind;
+
+                    addToActionLog('Loaded random example data from CSV.', 'ph-shuffle', 'text-gray-400');
+                } catch (error) {
+                    console.error("Random fetch error:", error);
+                    addToActionLog('Could not load random example.', 'ph-x-circle', 'text-red-500');
+                }
+            });
+
+            renderWeatherChart();
+            renderActionLog();
+            applyAIHighlights();
+        });
+    </script>
+</body>
+</html>
+
